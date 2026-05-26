@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -47,7 +48,10 @@ public class SubscriptionController {
 
         UserSubscription sub = subRepo.findTopByUserIdAndStatusOrderByStartAtDesc(user.getId(), "active").orElse(null);
         SubscriptionPlan plan = sub != null ? planRepo.findById(sub.getPlanId()).orElse(null) : null;
-        return ApiResponse.ok(Map.of("subscription", sub, "plan", plan));
+        Map<String, Object> result = new HashMap<>();
+        result.put("subscription", sub);
+        result.put("plan", plan);
+        return ApiResponse.ok(result);
     }
 
     // --- User: subscribe to a plan ---
