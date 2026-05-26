@@ -1,0 +1,167 @@
+<script setup lang="ts">
+import { ref, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { useAuthStore } from '../../stores/auth'
+import { NButton, NInput, NCard, NSpace, useMessage, NDivider } from 'naive-ui'
+import { LogoGithub, LogInOutline } from '@vicons/ionicons5'
+import client from '../../api/client'
+
+const router = useRouter()
+const route = useRoute()
+const auth = useAuthStore()
+const message = useMessage()
+const username = ref('')
+const password = ref('')
+const email = ref('')
+const loading = ref(false)
+const oauthLoading = ref(false)
+const customProviders = ref<{ name: string; slug: string }[]>([])
+
+// Captcha
+const captchaImage = ref('')
+const captchaCode = ref('')
+
+onMounted(async () => {
+  fetchCaptcha()
+  try {
+    const { data } = await client.get('/api/admin/oauth/public')
+    if (data.success) customProviders.value = data.data
+  } catch {}
+})
+
+async function fetchCaptcha() {
+  try {
+    const { data } = await client.get('/api/captcha')
+    if (data.success) captchaImage.value = data.data.image
+  } catch {}
+}
+
+async function handleRegister() {
+  if (!username.value || !password.value) {
+    message.warning('请填写用户名和密码')
+    return
+  }
+  if (!captchaCode.value) { message.warning('请输入验证码'); return }
+  loading.value = true
+  try {
+    const res = await auth.register(username.value, password.value, email.value || undefined, captchaCode.value)
+    if (res.success) {
+      message.success('注册成功，请登录')
+      router.push('/login')
+    } else {
+      message.error(res.message || '注册失败')
+      fetchCaptcha()
+      captchaCode.value = ''
+    }
+  } catch {
+    message.error('网络错误，请稍后重试')
+    fetchCaptcha()
+  } finally {
+    loading.value = false
+  }
+}
+
+async function handleOAuthLogin() {
+  oauthLoading.value = true
+  try {
+    const aff = (route.query.aff as string) || ''
+    const result = await auth.getOAuthUrl('github', aff)
+    if (result?.authUrl) {
+      window.location.href = result.authUrl
+    } else {
+      message.warning('GitHub 登录暂未配置')
+    }
+  } catch {
+    message.error('获取授权链接失败')
+  } finally {
+    oauthLoading.value = false
+  }
+}
+
+async function handleCustomOAuth(slug: string) {
+  try {
+    const aff = (route.query.aff as string) || ''
+    const result = await auth.getOAuthUrl(slug, aff)
+    if (result?.authUrl) {
+      window.location.href = result.authUrl
+    } else {
+      message.warning(`${slug} 登录暂不可用`)
+    }
+  } catch {
+    message.error('获取授权链接失败')
+  }
+}
+</script>
+
+<template>
+  <div class="auth-bg">
+    <div class="auth-card-wrapper">
+      <div class="auth-header">
+        <div class="auth-logo">G</div>
+        <h1 class="auth-title">创建账号</h1>
+        <p class="auth-subtitle">注册 AI Gateway 账号</p>
+      </div>
+      <n-card :bordered="true" class="auth-card">
+        <n-space vertical size="large">
+          <n-input v-model:value="username" placeholder="用户名" size="large" clearable @keyup.enter="handleRegister" />
+          <n-input v-model:value="password" type="password" placeholder="密码（至少6位）" size="large" @keyup.enter="handleRegister" />
+          <n-input v-model:value="email" placeholder="邮箱（选填）" size="large" clearable @keyup.enter="handleRegister" />
+          <div class="captcha-row">
+            <n-input v-model:value="captchaCode" placeholder="验证码" size="large" @keyup.enter="handleRegister" style="flex:1" />
+            <img :src="captchaImage" @click="fetchCaptcha" class="captcha-img" title="点击刷新" alt="验证码" width="100" height="42" />
+          </div>
+          <n-button type="primary" block @click="handleRegister" size="large" :loading="loading" style="font-weight:600">
+            注 册
+          </n-button>
+          <n-divider />
+          <n-button block size="large" :loading="oauthLoading" @click="handleOAuthLogin" secondary strong style="font-weight:500">
+            <template #icon>
+              <LogoGithub />
+            </template>
+            GitHub 注册 / 登录
+          </n-button>
+          <template v-for="p in customProviders" :key="p.slug">
+            <n-button block size="large" @click="handleCustomOAuth(p.slug)" secondary strong style="font-weight:500">
+              <template #icon>
+                <LogInOutline />
+              </template>
+              {{ p.name }} 注册 / 登录
+            </n-button>
+          </template>
+          <n-divider />
+          <n-button block @click="router.push('/login')" secondary style="font-weight:500">
+            已有账号？立即登录
+          </n-button>
+        </n-space>
+      </n-card>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.auth-bg {
+  display: flex; justify-content: center; align-items: center;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+}
+.auth-card-wrapper { width: 420px; }
+.auth-header { text-align: center; margin-bottom: 24px; }
+.auth-logo {
+  width: 56px; height: 56px; border-radius: 14px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #fff; font-size: 28px; font-weight: bold;
+  display: flex; align-items: center; justify-content: center;
+  margin: 0 auto 16px;
+  box-shadow: 0 8px 32px rgba(102,126,234,.35);
+}
+.auth-title { color: #fff; font-size: 24px; margin: 0; letter-spacing: 1px; }
+.auth-subtitle { color: rgba(255,255,255,.55); margin: 8px 0 0; font-size: 14px; }
+.auth-card { border-radius: 12px; box-shadow: 0 4px 24px rgba(0,0,0,.15); }
+
+.captcha-row { display: flex; gap: 12px; align-items: center; }
+.captcha-img {
+  height: 42px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--n-border-color);
+  flex-shrink: 0;
+}
+</style>

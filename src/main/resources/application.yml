@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: api-gateway
+
+  profiles:
+    active: dev
+
+  # Jackson JSON 配置
+  jackson:
+    property-naming-strategy: LOWER_CAMEL_CASE
+    serialization:
+      write-dates-as-timestamps: true
+
+server:
+  port: 3000
+
+logging:
+  level:
+    com.gateway: DEBUG
+    org.springframework.security: DEBUG
